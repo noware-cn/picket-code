@@ -1,0 +1,16 @@
+build/patches/62-chat-default-agent-fallback.patch
+  h_c48d7b22cf1636 2,17-55,57,60-62,64-82,93-102
+build/patches/README.md
+  h_c48d7b22cf1636 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d4ddbed61d058b4747cd00908203672875fbbc7",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
