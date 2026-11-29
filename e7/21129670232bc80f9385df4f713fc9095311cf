@@ -1,0 +1,16 @@
+build/patches/63-agenthost-icode-provider.patch
+  h_c48d7b22cf1636 262-364,449-508
+docs/superpowers/plans/2026-10-31-icode-integration.md
+  h_c48d7b22cf1636 354,358-359,408,413,416,420,424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e721129670232bc80f9385df4f713fc9095311cf",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
