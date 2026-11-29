@@ -104,6 +104,23 @@
 | `release.yml`（改） | `v*` tag | 先 `workflow_call: tests.yml` + `tests-ui.yml`，再编译/打包/发布 | ✅ 任一失败即不发布 |
 | `verify-release.yml`（已存在） | 发布完成后 | L5 | 不再改 |
 
+### 3.1.1 GitHub 查询的 429 退避
+
+Actions runner 共享出口 IP，`api.github.com` 与 `raw.githubusercontent.com` 在高负载时
+对整片 runner 返回 `429`。这类红跑只值一次重跑，却会被当成"代码坏了"（2026-11-29 的
+rc.13 就在 `Resolve versions`、`Resolve the upstream tag`、WSL acceptance 的 `Resolve tag`
+三处各红一次，全部重跑即绿）。
+
+所以三处工作流都不再直接 `curl` GitHub，而是走 `build/net-fetch.sh`：
+
+- 重试 `408 / 429 / 5xx`，以及"配额耗尽"的 `403`（响应头 `x-ratelimit-remaining: 0` 或正文含 `rate limit`）；
+- 重试 curl 的瞬时失败（`7/18/28/35/52/56`）；
+- 指数退避 + 抖动，`Retry-After` 优先，单次上限 60 s，总尝试 6 次（`NET_FETCH_ATTEMPTS` 等环境变量可调）；
+- `404 / 401 / 普通 403` 首次即失败，不让真正的权限或路径错误被六次 sleep 掩盖。
+
+`build/check-contract.sh` 会断言这三个工作流确实走包装脚本、且没有残留直连 GitHub 的
+`curl`，并运行 `build/test/net-fetch.test.mjs`（用假 `curl` 覆盖 429/502/配额耗尽/404/403/Retry-After）。
+
 ### 3.2 缓存与耗时预算
 
 - 复用上游 `restore-node-modules` 思路：`actions/cache` 以 `package-lock.json` 哈希为 key；L1–L3 只需 `npm ci` + `transpile-client`（~6 min 冷、~2 min 热）。
