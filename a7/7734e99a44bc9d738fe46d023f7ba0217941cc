@@ -1,0 +1,18 @@
+.github/workflows/release.yml
+  h_c48d7b22cf1636 69,334-336
+.github/workflows/tests-ui.yml
+  h_c48d7b22cf1636 161-181
+.github/workflows/tests.yml
+  h_c48d7b22cf1636 7,202-204,208,212-213,329-423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a77734e99a44bc9d738fe46d023f7ba0217941cc",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
