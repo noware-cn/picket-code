@@ -1,0 +1,191 @@
+diff --git a/src/vs/sessions/contrib/fileTreeView/browser/githubFileSystemProvider.ts b/src/vs/sessions/contrib/fileTreeView/browser/githubFileSystemProvider.ts
+index 614e7737..d1d4a596 100644
+--- a/src/vs/sessions/contrib/fileTreeView/browser/githubFileSystemProvider.ts
++++ b/src/vs/sessions/contrib/fileTreeView/browser/githubFileSystemProvider.ts
+@@ -15,6 +15,7 @@ import { GitHubRequestError } from '../../../../platform/github/common/githubTyp
+ import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+ import { ILogService } from '../../../../platform/log/common/log.js';
+ import { GitHubApiClient } from '../../github/browser/githubApiClient.js';
++import { IAuthenticationService } from '../../../../workbench/services/authentication/common/authentication.js';
+ 
+ interface ITreeCacheEntry {
+ 	/** Map from path → entry metadata */
+@@ -66,6 +67,7 @@ export class GitHubFileSystemProvider extends Disposable implements IFileSystemP
+ 	constructor(
+ 		@IInstantiationService instantiationService: IInstantiationService,
+ 		@ILogService private readonly logService: ILogService,
++		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
+ 	) {
+ 		super();
+ 		this.client = this._register(instantiationService.createInstance(GitHubApiClient));
+@@ -97,6 +99,14 @@ export class GitHubFileSystemProvider extends Disposable implements IFileSystemP
+ 	// --- GitHub API
+ 
+ 	private async withContentClient<T>(task: (client: IContentClient, signal: AbortSignal) => Promise<T>): Promise<T> {
++		// Picket: this build ships no GitHub authentication provider, so every
++		// request is guaranteed to fail. Report that as a regular
++		// FileSystemProviderError instead of letting it fall through the catch
++		// below, which logged '[SessionRepoFS] GitHub filesystem read failed' for
++		// each attempt (dozens per session).
++		if (!this.authenticationService.isAuthenticationProviderRegistered('github')) {
++			throw createFileSystemProviderError(localize('githubFileSystem.noAuth', "Reading GitHub repositories requires GitHub sign-in, which this build does not include."), FileSystemProviderErrorCode.NoPermissions);
++		}
+ 		try {
+ 			return await this.client.withClient((client, signal) => {
+ 				if (client.authorization.providerId !== 'github') {
+diff --git a/src/vs/sessions/contrib/fileTreeView/test/browser/githubFileSystemProvider.test.ts b/src/vs/sessions/contrib/fileTreeView/test/browser/githubFileSystemProvider.test.ts
+index 09cc8ed4..5d8b5188 100644
+--- a/src/vs/sessions/contrib/fileTreeView/test/browser/githubFileSystemProvider.test.ts
++++ b/src/vs/sessions/contrib/fileTreeView/test/browser/githubFileSystemProvider.test.ts
+@@ -25,6 +25,7 @@ import { GitHubTransport } from '../../../../../platform/github/common/githubTra
+ import { GitHubRequestError } from '../../../../../platform/github/common/githubTypes.js';
+ import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+ import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
++import { IAuthenticationService } from '../../../../../workbench/services/authentication/common/authentication.js';
+ import { IWorkbenchGitHubService } from '../../../../../workbench/services/github/common/githubService.js';
+ import { GITHUB_REMOTE_FILE_SCHEME } from '../../../../services/sessions/common/session.js';
+ import { GitHubFileSystemProvider } from '../../browser/githubFileSystemProvider.js';
+@@ -117,6 +118,7 @@ suite('GitHubFileSystemProvider', () => {
+ 			}
+ 		}());
+ 		instantiation.stub(ILogService, new NullLogService());
++		instantiation.stub(IAuthenticationService, { isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 		const provider = store.add(instantiation.createInstance(GitHubFileSystemProvider));
+ 		return {
+ 			provider, state, treeCalls, blobCalls, acquisitions, treeRequested, blobRequested, acquisitionRequested, invalidated,
+diff --git a/src/vs/sessions/contrib/providers/remoteAgentHost/browser/tunnelAgentHost.contribution.ts b/src/vs/sessions/contrib/providers/remoteAgentHost/browser/tunnelAgentHost.contribution.ts
+index 09cd26ea..2fb5103f 100644
+--- a/src/vs/sessions/contrib/providers/remoteAgentHost/browser/tunnelAgentHost.contribution.ts
++++ b/src/vs/sessions/contrib/providers/remoteAgentHost/browser/tunnelAgentHost.contribution.ts
+@@ -426,6 +426,16 @@ export class TunnelAgentHostContribution extends Disposable implements IWorkbenc
+ 			return;
+ 		}
+ 
++		// Picket: dev tunnels are enumerated with a GitHub account and this build
++		// ships no GitHub authentication provider. Without this gate every status
++		// check fails and logs "Discovery failed ... No authentication is
++		// available to enumerate tunnels." on each rediscover trigger.
++		if (!this._authenticationService.isAuthenticationProviderRegistered('github')) {
++			this._initialStatusChecked = true;
++			this._updateConnectionStatuses();
++			return;
++		}
++
+ 		this._lastStatusCheck = Date.now();
+ 		const cachedBefore = this._tunnelService.getCachedTunnels().length;
+ 
+diff --git a/src/vs/sessions/contrib/providers/remoteAgentHost/test/browser/tunnelAgentHost.contribution.test.ts b/src/vs/sessions/contrib/providers/remoteAgentHost/test/browser/tunnelAgentHost.contribution.test.ts
+index dd4ed973..03abd391 100644
+--- a/src/vs/sessions/contrib/providers/remoteAgentHost/test/browser/tunnelAgentHost.contribution.test.ts
++++ b/src/vs/sessions/contrib/providers/remoteAgentHost/test/browser/tunnelAgentHost.contribution.test.ts
+@@ -295,7 +295,7 @@ suite('TunnelAgentHostContribution', () => {
+ 		instantiationService.stub(IConfigurationService, configurationService);
+ 		instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 		instantiationService.stub(ILogService, new NullLogService());
+-		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 		instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 		instantiationService.stub(IHostService, hostService);
+ 		instantiationService.stub(IRemoteTunnelService, store.add(new StubRemoteTunnelService()));
+@@ -362,7 +362,7 @@ suite('TunnelAgentHostContribution', () => {
+ 			instantiationService.stub(IConfigurationService, configurationService);
+ 			instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 			instantiationService.stub(ILogService, new NullLogService());
+-			instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++			instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 			instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 			instantiationService.stub(IHostService, hostService);
+ 			instantiationService.stub(IRemoteTunnelService, store.add(new StubRemoteTunnelService()));
+@@ -417,7 +417,7 @@ suite('TunnelAgentHostContribution', () => {
+ 		instantiationService.stub(IConfigurationService, configurationService);
+ 		instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 		instantiationService.stub(ILogService, new NullLogService());
+-		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 		instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 		instantiationService.stub(IHostService, new StubHostService());
+ 		instantiationService.stub(IRemoteTunnelService, store.add(new StubRemoteTunnelService()));
+@@ -454,7 +454,7 @@ suite('TunnelAgentHostContribution', () => {
+ 		instantiationService.stub(IConfigurationService, configurationService);
+ 		instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 		instantiationService.stub(ILogService, new NullLogService());
+-		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 		instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 		instantiationService.stub(IHostService, new StubHostService());
+ 		instantiationService.stub(IRemoteTunnelService, remoteTunnelService);
+@@ -493,7 +493,7 @@ suite('TunnelAgentHostContribution', () => {
+ 			instantiationService.stub(IConfigurationService, configurationService);
+ 			instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 			instantiationService.stub(ILogService, new NullLogService());
+-			instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++			instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 			instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 			instantiationService.stub(IHostService, new StubHostService());
+ 			instantiationService.stub(IRemoteTunnelService, store.add(new StubRemoteTunnelService()));
+@@ -580,7 +580,7 @@ suite('TunnelAgentHostContribution', () => {
+ 		instantiationService.stub(IConfigurationService, configurationService);
+ 		instantiationService.stub(INotificationService, { notify: () => ({ close() { } }) } as unknown as INotificationService);
+ 		instantiationService.stub(ILogService, new NullLogService());
+-		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None } as unknown as IAuthenticationService);
++		instantiationService.stub(IAuthenticationService, { onDidChangeSessions: Event.None, isAuthenticationProviderRegistered: () => true } as unknown as IAuthenticationService);
+ 		instantiationService.stub(ITelemetryService, { publicLog2: () => { } } as unknown as ITelemetryService);
+ 		instantiationService.stub(IHostService, hostService);
+ 		instantiationService.stub(IRemoteTunnelService, store.add(new StubRemoteTunnelService()));
+diff --git a/src/vs/workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentService.ts b/src/vs/workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentService.ts
+index d6c6aa91..4a1d4e3e 100644
+--- a/src/vs/workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentService.ts
++++ b/src/vs/workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentService.ts
+@@ -69,7 +69,7 @@ export class MissionControlEnvironmentService extends Disposable implements IMis
+ 		@IConfigurationService private readonly _configuration: IConfigurationService,
+ 		@IChatEntitlementService private readonly _entitlement: IChatEntitlementService,
+ 		@ILogService private readonly _log: ILogService,
+-		@IAuthenticationService authentication: IAuthenticationService,
++		@IAuthenticationService private readonly _authentication: IAuthenticationService,
+ 		@IRemoteAgentHostService private readonly _remote: IRemoteAgentHostService,
+ 		@ITelemetryService private readonly _telemetry: ITelemetryService,
+ 	) {
+@@ -81,7 +81,7 @@ export class MissionControlEnvironmentService extends Disposable implements IMis
+ 				void this.refresh(CancellationToken.None).catch(error => this._reportBackgroundError(error));
+ 			}
+ 		}));
+-		this._register(authentication.onDidChangeSessions(e => {
++		this._register(this._authentication.onDidChangeSessions(e => {
+ 			if (e.event.removed?.some(session => JSON.stringify([e.providerId, session.account.id]) === this._accountKey)
+ 				&& ![...(e.event.added ?? []), ...(e.event.changed ?? [])].some(session => JSON.stringify([e.providerId, session.account.id]) === this._accountKey)) {
+ 				this._withdraw();
+@@ -109,11 +109,20 @@ export class MissionControlEnvironmentService extends Disposable implements IMis
+ 
+ 	get accountKey(): string | undefined { return this._accountKey; }
+ 	get enabled(): boolean {
+-		return !this._entitlement.sentiment.hidden
++		// Picket: Mission Control environments live behind a GitHub account and
++		// this build ships no GitHub authentication provider. Without the gate the
++		// inventory keeps retrying discovery every few minutes and logs
++		// "Mission Control host discovery failed" each time.
++		return this.hasGitHubAuthentication
++			&& !this._entitlement.sentiment.hidden
+ 			&& this._configuration.getValue<boolean>('chat.disableAIFeatures') !== true
+ 			&& this._configuration.getValue<boolean>(RemoteAgentHostsEnabledSettingId) === true;
+ 	}
+ 
++	private get hasGitHubAuthentication(): boolean {
++		return this._authentication.isAuthenticationProviderRegistered('github');
++	}
++
+ 	private get _storagePrefix(): string { return `${INVENTORY_PREFIX}${encodeURIComponent(this._accountKey!)}.`; }
+ 
+ 	initialize(): Promise<void> {
+diff --git a/src/vs/workbench/contrib/chat/test/browser/remoteAgentHost/missionControlEnvironmentService.test.ts b/src/vs/workbench/contrib/chat/test/browser/remoteAgentHost/missionControlEnvironmentService.test.ts
+index 0980fceb..0b50e534 100644
+--- a/src/vs/workbench/contrib/chat/test/browser/remoteAgentHost/missionControlEnvironmentService.test.ts
++++ b/src/vs/workbench/contrib/chat/test/browser/remoteAgentHost/missionControlEnvironmentService.test.ts
+@@ -95,7 +95,7 @@ suite('Mission Control inventory', () => {
+ 			override get sentiment() { return { hidden }; }
+ 		}());
+ 		instantiation.stub(ILogService, store.add(new NullLogService()));
+-		instantiation.stub(IAuthenticationService, { onDidChangeSessions: authenticationChanged.event });
++		instantiation.stub(IAuthenticationService, { onDidChangeSessions: authenticationChanged.event, isAuthenticationProviderRegistered: () => true });
+ 		instantiation.stub(ITelemetryService, new class extends mock<ITelemetryService>() {
+ 			override publicLog2(eventName: string, data?: ITelemetryData): void {
+ 				events.push({ eventName, data });

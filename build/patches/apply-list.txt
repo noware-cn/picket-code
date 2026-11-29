@@ -15,3 +15,4 @@
 69-no-github-signin.patch
 70-picket-no-extension-signature-verification.patch
 71-picket-agents-window-no-account.patch
+72-picket-quiet-github-sessions.patch
