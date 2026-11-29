@@ -1,0 +1,14 @@
+docs/superpowers/plans/2026-11-02-icode-p4.md
+  h_c48d7b22cf1636 18-21,527-592,600-601,607-608
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d45988aab17197c98bcb977cea9fc4cb14cdc212",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
