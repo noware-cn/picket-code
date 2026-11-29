@@ -1,0 +1,14 @@
+build/patches/63-agenthost-icode-provider.patch
+  h_c48d7b22cf1636 441,444,485,488,527-534,554-558,609-610,653,690-694,696,826-834,1000,1070-1129,1143,1237,1478-1652,2792,2795,2811,2831-2832,2872-2880,3185-3262,3318-3381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7125178865839a940703e4b6bf19b600ab80f22e",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
