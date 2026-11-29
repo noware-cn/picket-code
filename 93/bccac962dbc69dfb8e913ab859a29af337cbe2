@@ -1,0 +1,16 @@
+README.md
+  h_c48d7b22cf1636 22-28
+docs/testing.md
+  h_c48d7b22cf1636 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "93bccac962dbc69dfb8e913ab859a29af337cbe2",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
