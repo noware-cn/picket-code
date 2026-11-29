@@ -1,0 +1,40 @@
+.github/workflows/release.yml
+  h_c48d7b22cf1636 21-26,66-84,90-93,147-150,307-310,319-320,323,334-357,366
+.github/workflows/tests-ui.yml
+  h_c48d7b22cf1636 1-207
+.github/workflows/tests.yml
+  h_c48d7b22cf1636 1-327
+.gitignore
+  h_c48d7b22cf1636 7
+build/patches/63-agenthost-icode-provider.patch
+  h_c48d7b22cf1636 441,444,877-884,886,2889-3259,3262,3265,3607-3627,4427-4882
+build/patches/65-icode-smoke-tests.patch
+  h_c48d7b22cf1636 1-623
+build/patches/README.md
+  h_c48d7b22cf1636 21
+build/patches/apply-list.txt
+  h_c48d7b22cf1636 11
+build/test/prepare-vscode.sh
+  h_c48d7b22cf1636 1-187
+build/test/run-unit-junit.mjs
+  h_c48d7b22cf1636 1-289
+build/test/summarize.mjs
+  h_c48d7b22cf1636 1-266
+docs/branching.md
+  h_c48d7b22cf1636 1-95
+docs/release-checklist.md
+  h_c48d7b22cf1636 1-64
+docs/testing.md
+  h_c48d7b22cf1636 1-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4461f2268b9ac948980ccf992022af351ae017e5",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
