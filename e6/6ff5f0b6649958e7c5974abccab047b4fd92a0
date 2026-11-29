@@ -1,0 +1,16 @@
+build/patches/71-picket-agents-window-no-account.patch
+  h_c48d7b22cf1636 1-177
+build/patches/apply-list.txt
+  h_c48d7b22cf1636 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e66ff5f0b6649958e7c5974abccab047b4fd92a0",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
