@@ -17,13 +17,13 @@
 # Usage: build/net-fetch.sh [-fsSL] [-H 'Authorization: Bearer …'] <url>
 #        build/net-fetch.sh -- <curl args…>   (arguments after -- go to curl verbatim)
 #
-# Tunables (env): NET_FETCH_ATTEMPTS (6), NET_FETCH_BASE_DELAY (2 seconds),
+# Tunables (env): NET_FETCH_ATTEMPTS (8), NET_FETCH_BASE_DELAY (3 seconds),
 # NET_FETCH_MAX_DELAY (60 seconds). The body goes to stdout, so this composes
 # exactly like `curl` in a pipeline.
 set -uo pipefail
 
-attempts="${NET_FETCH_ATTEMPTS:-6}"
-base_delay="${NET_FETCH_BASE_DELAY:-2}"
+attempts="${NET_FETCH_ATTEMPTS:-8}"
+base_delay="${NET_FETCH_BASE_DELAY:-3}"
 max_delay="${NET_FETCH_MAX_DELAY:-60}"
 
 args=("$@")

@@ -115,7 +115,10 @@ rc.13 就在 `Resolve versions`、`Resolve the upstream tag`、WSL acceptance �
 
 - 重试 `408 / 429 / 5xx`，以及"配额耗尽"的 `403`（响应头 `x-ratelimit-remaining: 0` 或正文含 `rate limit`）；
 - 重试 curl 的瞬时失败（`7/18/28/35/52/56`）；
-- 指数退避 + 抖动，`Retry-After` 优先，单次上限 60 s，总尝试 6 次（`NET_FETCH_ATTEMPTS` 等环境变量可调）；
+- 指数退避 + 抖动，`Retry-After` 优先，单次上限 60 s，总尝试 8 次（`NET_FETCH_ATTEMPTS` 等环境变量可调）；
+- `raw.githubusercontent.com` 同样会限流（rc.13 的 WSL acceptance 就是在这里连吃 6 次 429），
+  所以上游 `.nvmrc` 的取法带备用源：先 GitHub raw，失败再取 jsDelivr 的同一文件
+  （`cdn.jsdelivr.net/gh/microsoft/vscode@<tag>/.nvmrc`）；
 - `404 / 401 / 普通 403` 首次即失败，不让真正的权限或路径错误被六次 sleep 掩盖。
 
 `build/check-contract.sh` 会断言这三个工作流确实走包装脚本、且没有残留直连 GitHub 的

@@ -126,7 +126,10 @@ jobs:
               | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')"
           fi
           tag="$(printf '%s' "$tag" | tr -d '[:space:]')"
-          node_version="$(bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" | tr -d '[:space:]')"
+          # raw.githubusercontent.com rate-limits shared runner IPs as well — rc.13's
+          # WSL acceptance burned six retries on 429 there. jsDelivr serves the same file.
+          node_version="$( { bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" \
+            || bash build/net-fetch.sh -fsSL "https://cdn.jsdelivr.net/gh/microsoft/vscode@$tag/.nvmrc"; } | tr -d '[:space:]')"
           echo "testing upstream VS Code $tag with node $node_version"
           echo "vscode=$tag" >> "$GITHUB_OUTPUT"
           echo "node=$node_version" >> "$GITHUB_OUTPUT"
@@ -457,7 +460,10 @@ jobs:
               | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')"
           fi
           tag="$(printf '%s' "$tag" | tr -d '[:space:]')"
-          node_version="$(bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" | tr -d '[:space:]')"
+          # raw.githubusercontent.com rate-limits shared runner IPs as well — rc.13's
+          # WSL acceptance burned six retries on 429 there. jsDelivr serves the same file.
+          node_version="$( { bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" \
+            || bash build/net-fetch.sh -fsSL "https://cdn.jsdelivr.net/gh/microsoft/vscode@$tag/.nvmrc"; } | tr -d '[:space:]')"
           echo "testing upstream VS Code $tag with node $node_version"
           echo "vscode=$tag" >> "$GITHUB_OUTPUT"
           echo "node=$node_version" >> "$GITHUB_OUTPUT"

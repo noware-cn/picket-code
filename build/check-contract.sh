@@ -114,6 +114,10 @@ for wf in .github/workflows/release.yml .github/workflows/tests.yml .github/work
     fail "$wf still calls curl directly on a GitHub endpoint"
     fetchers_ok=0
   fi
+  # raw.githubusercontent.com rate-limits runner IPs too, so every `.nvmrc` lookup
+  # carries a jsDelivr mirror of the same file.
+  grep -q 'cdn\.jsdelivr\.net/gh/microsoft/vscode@' "$ROOT_DIR/$wf" \
+    || { fail "$wf has no jsDelivr fallback for the upstream .nvmrc"; fetchers_ok=0; }
 done
 [ -x "$SCRIPT_DIR/net-fetch.sh" ] || { fail "build/net-fetch.sh is missing or not executable"; fetchers_ok=0; }
 if node --test "$SCRIPT_DIR/test/net-fetch.test.mjs" >/tmp/net-fetch-test.log 2>&1; then

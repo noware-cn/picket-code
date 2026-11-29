@@ -108,7 +108,9 @@ jobs:
           fi
           VSCODE_TAG="$(printf '%s' "$VSCODE_TAG" | tr -d '[:space:]')"
           echo "vscode=$VSCODE_TAG" >> "$GITHUB_OUTPUT"
-          NODE_VERSION="$(bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$VSCODE_TAG/.nvmrc" | tr -d '[:space:]')"
+          # raw.githubusercontent.com rate-limits shared runner IPs as well; jsDelivr mirrors it.
+          NODE_VERSION="$( { bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$VSCODE_TAG/.nvmrc" \
+            || bash build/net-fetch.sh -fsSL "https://cdn.jsdelivr.net/gh/microsoft/vscode@$VSCODE_TAG/.nvmrc"; } | tr -d '[:space:]')"
           echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "picket-code=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
