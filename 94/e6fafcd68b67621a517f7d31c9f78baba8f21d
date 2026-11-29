@@ -1,0 +1,14 @@
+docs/superpowers/plans/2026-10-31-icode-integration.md
+  h_c48d7b22cf1636 1073
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "94e6fafcd68b67621a517f7d31c9f78baba8f21d",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
