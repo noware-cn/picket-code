@@ -101,6 +101,28 @@ if [ "$FAILED" -eq 0 ]; then
   echo "ok: picket-remote-wsl proposal enabled and WSL component packaging wired"
 fi
 
+# ---- GitHub lookups go through build/net-fetch.sh ----
+# Actions runners share IPs, so api.github.com / raw.githubusercontent.com answer 429
+# under load. A bare `curl -f` there turns a healthy tree into a red release: rc.13
+# failed three times on 429 (release "Resolve versions", tests and WSL acceptance
+# "Resolve the upstream tag"). The retry policy lives in one script, and these greps
+# keep a later edit from quietly going back to plain curl.
+fetchers_ok=1
+for wf in .github/workflows/release.yml .github/workflows/tests.yml .github/workflows/tests-ui.yml; do
+  grep -q 'net-fetch.sh' "$ROOT_DIR/$wf" || { fail "$wf does not use build/net-fetch.sh"; fetchers_ok=0; }
+  if grep -qE 'curl .*(api\.github\.com|raw\.githubusercontent\.com)' "$ROOT_DIR/$wf"; then
+    fail "$wf still calls curl directly on a GitHub endpoint"
+    fetchers_ok=0
+  fi
+done
+[ -x "$SCRIPT_DIR/net-fetch.sh" ] || { fail "build/net-fetch.sh is missing or not executable"; fetchers_ok=0; }
+if node --test "$SCRIPT_DIR/test/net-fetch.test.mjs" >/tmp/net-fetch-test.log 2>&1; then
+  echo "ok: GitHub lookups retry through build/net-fetch.sh"
+else
+  fail "build/test/net-fetch.test.mjs failed (see /tmp/net-fetch-test.log)"
+  tail -20 /tmp/net-fetch-test.log >&2
+fi
+
 if [ "$FAILED" -ne 0 ]; then
   echo "==> [picket-code] release contract check FAILED" >&2
   exit 1

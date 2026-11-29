@@ -73,12 +73,14 @@ jobs:
           fi
           if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "no usable tag found; falling back to the latest stable microsoft/vscode release"
-            tag="$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+            # Shared runner IPs get 429 from api.github.com; net-fetch.sh backs off
+            # and retries instead of turning the run red.
+            tag="$(bash build/net-fetch.sh -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
               https://api.github.com/repos/microsoft/vscode/releases/latest \
               | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')"
           fi
           tag="$(printf '%s' "$tag" | tr -d '[:space:]')"
-          node_version="$(curl -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" | tr -d '[:space:]')"
+          node_version="$(bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$tag/.nvmrc" | tr -d '[:space:]')"
           echo "testing upstream VS Code $tag with node $node_version"
           echo "vscode=$tag" >> "$GITHUB_OUTPUT"
           echo "node=$node_version" >> "$GITHUB_OUTPUT"

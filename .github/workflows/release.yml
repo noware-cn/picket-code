@@ -64,6 +64,9 @@ jobs:
       # the matrix instead of a job-level `if` (a job `if` cannot read `env`).
       platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
+      # net-fetch.sh (the retrying curl wrapper) comes from the tree, so this job needs
+      # the repository before it can call the GitHub API.
+      - uses: actions/checkout@v7
       - name: Resolve platforms
         id: platforms
         shell: bash
@@ -99,11 +102,13 @@ jobs:
             VSCODE_TAG="${GITHUB_REF_NAME#v}"
             VSCODE_TAG="${VSCODE_TAG%%-p*}"
           else
-            VSCODE_TAG="$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/microsoft/vscode/releases/latest | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')"
+            # Shared runner IPs get 429 from api.github.com; net-fetch.sh backs off and retries
+            # instead of turning the release red (rc.13 failed three times on 429).
+            VSCODE_TAG="$(bash build/net-fetch.sh -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/microsoft/vscode/releases/latest | python3 -c 'import sys,json;print(json.load(sys.stdin)["tag_name"])')"
           fi
           VSCODE_TAG="$(printf '%s' "$VSCODE_TAG" | tr -d '[:space:]')"
           echo "vscode=$VSCODE_TAG" >> "$GITHUB_OUTPUT"
-          NODE_VERSION="$(curl -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$VSCODE_TAG/.nvmrc" | tr -d '[:space:]')"
+          NODE_VERSION="$(bash build/net-fetch.sh -fsSL "https://raw.githubusercontent.com/microsoft/vscode/$VSCODE_TAG/.nvmrc" | tr -d '[:space:]')"
           echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "picket-code=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
