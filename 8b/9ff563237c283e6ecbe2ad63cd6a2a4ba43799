@@ -1,0 +1,20 @@
+docs/design.md
+  h_c48d7b22cf1636 247-250,304
+docs/roadmap.md
+  h_c48d7b22cf1636 10
+docs/superpowers/plans/2026-11-02-icode-p4.md
+  h_c48d7b22cf1636 57,75,80,84,124,129,133,190,195,205,213,221,243,269,274,278,317,322,329,334,360,394,399,405,440,445,453,458,478,501,506,512,517,542,560,565,569,588,593,600,609,623-631
+website/docs/index.md
+  h_c48d7b22cf1636 80,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b9ff563237c283e6ecbe2ad63cd6a2a4ba43799",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
