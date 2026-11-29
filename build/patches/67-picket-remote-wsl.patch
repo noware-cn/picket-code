@@ -2224,10 +2224,10 @@ index 00000000..51abbc1a
 +module.exports = { buildDiagnostics };
 diff --git a/extensions/picket-remote-wsl/src/distro.js b/extensions/picket-remote-wsl/src/distro.js
 new file mode 100644
-index 00000000..d0835120
+index 00000000..6bc4da30
 --- /dev/null
 +++ b/extensions/picket-remote-wsl/src/distro.js
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,242 @@
 +'use strict';
 +
 +const { spawn: spawnChild } = require('node:child_process');
@@ -2266,17 +2266,25 @@ index 00000000..d0835120
 +}
 +
 +/**
-+ * @param {{ wslPath?: string, spawn?: typeof spawnChild, cwd?: string, timeoutMs?: number }} [options]
++ * @param {{ wslPath?: string, spawn?: typeof spawnChild, cwd?: string, timeoutMs?: number, bootTimeoutMs?: number }} [options]
 + * @returns {IWslRunner}
 + */
 +function createWslRunner(options = {}) {
 +	const wslPath = options.wslPath ?? 'wsl.exe';
 +	const spawn = options.spawn ?? spawnChild;
 +	const defaultTimeout = options.timeoutMs ?? 30000;
++	// The first wsl.exe invocation after the WSL VM has been idle *boots* the VM,
++	// which can take much longer than an ordinary command on a busy machine. The
++	// commands that run during that window were timing out at 30 s, which failed
++	// the whole connection and made every retry fail the same way. Nothing is
++	// known about the VM's state until one invocation completes, so invocations
++	// started before the first success get the boot budget instead.
++	const bootTimeout = Math.max(defaultTimeout, options.bootTimeoutMs ?? 120000);
++	let booted = false;
 +
 +	return {
 +		exec(args, opts = {}) {
-+			const timeoutMs = opts.timeoutMs ?? defaultTimeout;
++			const timeoutMs = opts.timeoutMs ?? (booted ? defaultTimeout : bootTimeout);
 +			return new Promise((resolve, reject) => {
 +				const child = spawn(wslPath, args, { cwd: options.cwd, windowsHide: true });
 +				// A distro side that dies before consuming the input makes the queued
@@ -2294,7 +2302,8 @@ index 00000000..d0835120
 +					}
 +					settled = true;
 +					child.kill();
-+					reject(new Error(`Timed out after ${timeoutMs} ms: wsl.exe ${args.join(' ')}`));
++					const phase = booted ? '' : ' (WSL was still starting)';
++					reject(new Error(`Timed out after ${timeoutMs} ms${phase}: wsl.exe ${args.join(' ')}`));
 +				}, timeoutMs);
 +				timer.unref?.();
 +
@@ -2314,6 +2323,9 @@ index 00000000..d0835120
 +					}
 +					settled = true;
 +					clearTimeout(timer);
++					// wsl.exe ran to completion, so the VM is up: from here on the
++					// ordinary command budget applies again.
++					booted = true;
 +					resolve({ code: code ?? -1, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
 +				});
 +
@@ -2458,6 +2470,7 @@ index 00000000..d0835120
 +	distroStatus,
 +	wslStatus
 +};
+
 diff --git a/extensions/picket-remote-wsl/src/download.js b/extensions/picket-remote-wsl/src/download.js
 new file mode 100644
 index 00000000..3f9029a1
@@ -7095,10 +7108,10 @@ index 00000000..4b569cf0
 +});
 diff --git a/extensions/picket-remote-wsl/test/distro.test.js b/extensions/picket-remote-wsl/test/distro.test.js
 new file mode 100644
-index 00000000..f9fd9e83
+index 00000000..324192cc
 --- /dev/null
 +++ b/extensions/picket-remote-wsl/test/distro.test.js
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,132 @@
 +// RED first: this file must fail until src/distro.js exists.
 +const test = require('node:test');
 +const assert = require('node:assert');
@@ -7197,6 +7210,26 @@ index 00000000..f9fd9e83
 +	);
 +});
 +
++test('gives calls made before the first success the boot budget', async () => {
++	// The first wsl.exe call after the VM has been idle boots the VM, which can take
++	// far longer than an ordinary command. Observed in the field: `cat` of a payload
++	// marker hit the 30 s command budget while the VM was starting, which failed the
++	// whole connection and made every retry fail the same way.
++	const runner = createWslRunner({ wslPath: FAKE_WSL, timeoutMs: 120, bootTimeoutMs: 400 });
++	await assert.rejects(
++		() => runner.exec(['--hang']),
++		/Timed out after 400 ms \(WSL was still starting\): wsl\.exe --hang/
++	);
++
++	// Any completed invocation proves the VM is up, even when the command fails.
++	await runner.exec(['-d', 'Nope', '-e', 'true']);
++
++	await assert.rejects(
++		() => runner.exec(['--hang']),
++		/Timed out after 120 ms: wsl\.exe --hang/
++	);
++});
++
 +test('input survives a child that closes stdin before consuming it', { skip: process.platform !== 'linux' }, async () => {
 +	// When the distro side dies early, the queued stdin writes fail with EPIPE.
 +	// The exit code and stderr carry the real failure, so the write error must
@@ -7211,6 +7244,7 @@ index 00000000..f9fd9e83
 +	});
 +	assert.strictEqual(result.code, 0);
 +});
+
 diff --git a/extensions/picket-remote-wsl/test/download.test.js b/extensions/picket-remote-wsl/test/download.test.js
 new file mode 100644
 index 00000000..80904827
