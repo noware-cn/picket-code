@@ -42,7 +42,7 @@ index 1be67137..a206d711 100644
  		});
  	}
 diff --git a/src/vs/sessions/electron-browser/actions/vscodeActions.ts b/src/vs/sessions/electron-browser/actions/vscodeActions.ts
-index c90b64e3..ecb66861 100644
+index c90b64e3..95e6bacf 100644
 --- a/src/vs/sessions/electron-browser/actions/vscodeActions.ts
 +++ b/src/vs/sessions/electron-browser/actions/vscodeActions.ts
 @@ -10,7 +10,7 @@ import { URI } from '../../../base/common/uri.js';
@@ -54,8 +54,11 @@ index c90b64e3..ecb66861 100644
  import { Action2 } from '../../../platform/actions/common/actions.js';
  import { IRemoteAgentHostService } from '../../../platform/agentHost/common/remoteAgentHostService.js';
  import { KeyCode, KeyMod } from '../../../base/common/keyCodes.js';
-@@ -30,7 +30,10 @@ import { IActionViewItemService } from '../../../platform/actions/browser/action
+@@ -28,9 +28,13 @@ import { IWorkbenchContribution } from '../../../workbench/common/contributions.
+ import { OpenInVSCodeTitleBarWidget } from '../../browser/widget/openInVSCodeWidget.js';
+ import { IActionViewItemService } from '../../../platform/actions/browser/actionViewItemService.js';
  import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
++import { ILogService } from '../../../platform/log/common/log.js';
  import { Disposable } from '../../../base/common/lifecycle.js';
  import { resolveRemoteFolderUri } from '../../browser/openInVSCodeUtils.js';
 +import { findEditorWindowToFocus } from '../../browser/openInVSCodeTarget.js';
@@ -65,7 +68,7 @@ index c90b64e3..ecb66861 100644
  import { IFolderToOpen, IOpenedMainWindow } from '../../../platform/window/common/window.js';
  import { ILabelService, Verbosity } from '../../../platform/label/common/label.js';
  import { OPEN_VSCODE_WINDOW_COMMAND_ID, RETURN_TO_VSCODE_EDITOR_COMMAND_ID, SHOULD_SHOW_RETURN_TO_VSCODE_EDITOR_COMMAND_ID } from '../../common/sessionCommands.js';
-@@ -67,22 +70,28 @@ export class OpenSessionInVSCodeAction extends Action2 {
+@@ -67,22 +71,30 @@ export class OpenSessionInVSCodeAction extends Action2 {
  	}
  }
  
@@ -82,6 +85,7 @@ index c90b64e3..ecb66861 100644
  	const remoteAgentHostService = accessor.get(IRemoteAgentHostService);
  	const labelService = accessor.get(ILabelService);
 +	const notificationService = accessor.get(INotificationService);
++	const logService = accessor.get(ILogService);
  
  	const folders = session?.activeChat.get().workspace.get()?.folders;
 -	if (!session || !folders?.length) {
@@ -98,36 +102,42 @@ index c90b64e3..ecb66861 100644
 +		if (!folderUri || !EDITOR_FOLDER_SCHEMES.has(folderUri.scheme)) {
 +			// Nothing the Editor can open: activate the window the user already has
 +			// instead of leaving an empty one behind.
-+			return focusEditorWindow(nativeHostService, notificationService);
++			logService.info(`[OpenInVSCode] focusing an existing window: folder ${folder.workingDirectory.toString()} is not openable in the Editor (scheme ${folderUri?.scheme ?? 'unresolved'})`);
++			return focusEditorWindow(nativeHostService, notificationService, logService);
  		}
  		foldersToOpen.push({
  			folderUri,
-@@ -90,8 +99,24 @@ export async function openSessionInVSCode(accessor: ServicesAccessor, session: I
+@@ -90,8 +102,28 @@ export async function openSessionInVSCode(accessor: ServicesAccessor, session: I
  		});
  	}
  
 +	if (foldersToOpen.length === 0) {
-+		return focusEditorWindow(nativeHostService, notificationService);
++		logService.info(`[OpenInVSCode] focusing an existing window: the session has no folder`);
++		return focusEditorWindow(nativeHostService, notificationService, logService);
 +	}
 +
 +	// No `forceNewWindow`: the window manager focuses the window that already shows
 +	// this folder (and hands it the chat session) instead of stacking a second one.
  	const chatSessionToOpen = getChatSessionToOpenInEditor(session);
 -	return nativeHostService.openWindow(foldersToOpen, { forceNewWindow: true, chatSessionToOpen });
++	logService.info(`[OpenInVSCode] opening ${foldersToOpen.map(folder => folder.folderUri.toString()).join(', ')}`);
 +	return nativeHostService.openWindow(foldersToOpen, { chatSessionToOpen });
 +}
 +
-+async function focusEditorWindow(nativeHostService: INativeHostService, notificationService: INotificationService): Promise<void> {
++async function focusEditorWindow(nativeHostService: INativeHostService, notificationService: INotificationService, logService: ILogService): Promise<void> {
 +	const windows = await nativeHostService.getWindows({ includeAuxiliaryWindows: false });
 +	const target = findEditorWindowToFocus(windows, getWindowId(mainWindow));
 +	if (target) {
++		logService.info(`[OpenInVSCode] focusing window ${target.id}`);
 +		return nativeHostService.focusWindow({ targetWindowId: target.id });
 +	}
++	logService.info(`[OpenInVSCode] no editor window to focus; opening one`);
 +	notificationService.warn(localize('openInVSCode.noEditorFolder', "This session has no folder an editor window can open. Open a folder in the editor first."));
 +	return nativeHostService.openWindow();
  }
  
  /**
+
 diff --git a/src/vs/sessions/test/browser/openInVSCodeTarget.test.ts b/src/vs/sessions/test/browser/openInVSCodeTarget.test.ts
 new file mode 100644
 index 00000000..e7af5604
