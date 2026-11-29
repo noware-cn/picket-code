@@ -1,0 +1,14 @@
+build/patches/64-changeset-auto-diff-strategy.patch
+  h_c48d7b22cf1636 129-186,266-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4642b13fdc7c20fe78d7f2242e0fb2c245e6f276",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
