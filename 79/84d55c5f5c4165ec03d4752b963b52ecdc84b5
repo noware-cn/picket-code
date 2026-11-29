@@ -1,0 +1,14 @@
+.github/workflows/tests-ui.yml
+  h_c48d7b22cf1636 78-81,84-87,90-91,127-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7984d55c5f5c4165ec03d4752b963b52ecdc84b5",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
