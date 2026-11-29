@@ -1,0 +1,18 @@
+build/patches/65-icode-smoke-tests.patch
+  h_c48d7b22cf1636 160-188,191,194,574-575,578-583
+build/patches/README.md
+  h_c48d7b22cf1636 22
+docs/testing.md
+  h_c48d7b22cf1636 78,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d4999e123736e11d3f878d01af37ea7d1df2199",
+  "prompts": {},
+  "humans": {
+    "h_c48d7b22cf1636": {
+      "author": "Dante Sun <dante.sun@gmail.com>"
+    }
+  }
+}
