@@ -1,0 +1,187 @@
+diff --git a/src/vs/sessions/browser/openInVSCodeTarget.ts b/src/vs/sessions/browser/openInVSCodeTarget.ts
+new file mode 100644
+index 00000000..731f10a1
+--- /dev/null
++++ b/src/vs/sessions/browser/openInVSCodeTarget.ts
+@@ -0,0 +1,20 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import { IOpenedMainWindow } from '../../platform/window/common/window.js';
++
++/**
++ * Picks the Editor window "Open in Editor" should activate when the session offers
++ * nothing the Editor can open — a session without a folder, or one whose workspace
++ * only exists in the Agents window (a GitHub repository, for instance, served by a
++ * provider the Editor does not have). Opening an empty window in that case is a
++ * dead end that looks like a bug, so the window the user already has wins.
++ *
++ * When there *is* a folder to open the window manager decides: it focuses the
++ * window that already shows that folder and opens a new one otherwise.
++ */
++export function findEditorWindowToFocus(windows: readonly IOpenedMainWindow[], currentWindowId: number): IOpenedMainWindow | undefined {
++	return windows.find(window => window.id !== currentWindowId);
++}
+diff --git a/src/vs/sessions/contrib/accountMenu/browser/account.contribution.ts b/src/vs/sessions/contrib/accountMenu/browser/account.contribution.ts
+index 1be67137..a206d711 100644
+--- a/src/vs/sessions/contrib/accountMenu/browser/account.contribution.ts
++++ b/src/vs/sessions/contrib/accountMenu/browser/account.contribution.ts
+@@ -1018,7 +1018,11 @@ registerAction2(class extends Action2 {
+ 				id: Menus.TitleBarRightLayout,
+ 				group: 'navigation',
+ 				order: 100,
+-				when: IsAuxiliaryWindowContext.toNegated(),
++				// Picket: no account provider ships in this build (patches 52-61 removed
++				// GitHub authentication and Copilot), so the widget would only ever offer
++				// an empty panel behind a "Sign In" affordance that cannot sign in.
++				// was: IsAuxiliaryWindowContext.toNegated()
++				when: ContextKeyExpr.false(),
+ 			}
+ 		});
+ 	}
+diff --git a/src/vs/sessions/electron-browser/actions/vscodeActions.ts b/src/vs/sessions/electron-browser/actions/vscodeActions.ts
+index c90b64e3..95e6bacf 100644
+--- a/src/vs/sessions/electron-browser/actions/vscodeActions.ts
++++ b/src/vs/sessions/electron-browser/actions/vscodeActions.ts
+@@ -10,7 +10,7 @@ import { URI } from '../../../base/common/uri.js';
+ import { Schemas } from '../../../base/common/network.js';
+ import { ServicesAccessor } from '../../../editor/browser/editorExtensions.js';
+ import { EditorContextKeys } from '../../../editor/common/editorContextKeys.js';
+-import { localize2 } from '../../../nls.js';
++import { localize, localize2 } from '../../../nls.js';
+ import { Action2 } from '../../../platform/actions/common/actions.js';
+ import { IRemoteAgentHostService } from '../../../platform/agentHost/common/remoteAgentHostService.js';
+ import { KeyCode, KeyMod } from '../../../base/common/keyCodes.js';
+@@ -28,9 +28,13 @@ import { IWorkbenchContribution } from '../../../workbench/common/contributions.
+ import { OpenInVSCodeTitleBarWidget } from '../../browser/widget/openInVSCodeWidget.js';
+ import { IActionViewItemService } from '../../../platform/actions/browser/actionViewItemService.js';
+ import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
++import { ILogService } from '../../../platform/log/common/log.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+ import { resolveRemoteFolderUri } from '../../browser/openInVSCodeUtils.js';
++import { findEditorWindowToFocus } from '../../browser/openInVSCodeTarget.js';
++import { AGENT_HOST_SCHEME } from '../../../platform/agentHost/common/agentHostUri.js';
+ import { INativeHostService } from '../../../platform/native/common/native.js';
++import { INotificationService } from '../../../platform/notification/common/notification.js';
+ import { IFolderToOpen, IOpenedMainWindow } from '../../../platform/window/common/window.js';
+ import { ILabelService, Verbosity } from '../../../platform/label/common/label.js';
+ import { OPEN_VSCODE_WINDOW_COMMAND_ID, RETURN_TO_VSCODE_EDITOR_COMMAND_ID, SHOULD_SHOW_RETURN_TO_VSCODE_EDITOR_COMMAND_ID } from '../../common/sessionCommands.js';
+@@ -67,22 +71,30 @@ export class OpenSessionInVSCodeAction extends Action2 {
+ 	}
+ }
+ 
++/**
++ * Schemes an Editor window can host a folder from. Anything else — `github-remote-file:`,
++ * for instance — is served by a provider inside the Agents window only, so opening it in
++ * the Editor produces a window that shows no folder at all.
++ */
++const EDITOR_FOLDER_SCHEMES: ReadonlySet<string> = new Set([Schemas.file, Schemas.vscodeRemote, AGENT_HOST_SCHEME]);
++
+ export async function openSessionInVSCode(accessor: ServicesAccessor, session: IActiveSession | undefined): Promise<void> {
+ 	const nativeHostService = accessor.get(INativeHostService);
+ 	const sessionsProvidersService = accessor.get(ISessionsProvidersService);
+ 	const remoteAgentHostService = accessor.get(IRemoteAgentHostService);
+ 	const labelService = accessor.get(ILabelService);
++	const notificationService = accessor.get(INotificationService);
++	const logService = accessor.get(ILogService);
+ 
+ 	const folders = session?.activeChat.get().workspace.get()?.folders;
+-	if (!session || !folders?.length) {
+-		return nativeHostService.openWindow();
+-	}
+-
+ 	const foldersToOpen: IFolderToOpen[] = [];
+-	for (const folder of folders) {
+-		const folderUri = resolveRemoteFolderUri(folder.workingDirectory, session.providerId, sessionsProvidersService, remoteAgentHostService);
+-		if (!folderUri) {
+-			return nativeHostService.openWindow({ remoteAuthority: null });
++	for (const folder of folders ?? []) {
++		const folderUri = resolveRemoteFolderUri(folder.workingDirectory, session!.providerId, sessionsProvidersService, remoteAgentHostService);
++		if (!folderUri || !EDITOR_FOLDER_SCHEMES.has(folderUri.scheme)) {
++			// Nothing the Editor can open: activate the window the user already has
++			// instead of leaving an empty one behind.
++			logService.info(`[OpenInVSCode] focusing an existing window: folder ${folder.workingDirectory.toString()} is not openable in the Editor (scheme ${folderUri?.scheme ?? 'unresolved'})`);
++			return focusEditorWindow(nativeHostService, notificationService, logService);
+ 		}
+ 		foldersToOpen.push({
+ 			folderUri,
+@@ -90,8 +102,28 @@ export async function openSessionInVSCode(accessor: ServicesAccessor, session: I
+ 		});
+ 	}
+ 
++	if (foldersToOpen.length === 0) {
++		logService.info(`[OpenInVSCode] focusing an existing window: the session has no folder`);
++		return focusEditorWindow(nativeHostService, notificationService, logService);
++	}
++
++	// No `forceNewWindow`: the window manager focuses the window that already shows
++	// this folder (and hands it the chat session) instead of stacking a second one.
+ 	const chatSessionToOpen = getChatSessionToOpenInEditor(session);
+-	return nativeHostService.openWindow(foldersToOpen, { forceNewWindow: true, chatSessionToOpen });
++	logService.info(`[OpenInVSCode] opening ${foldersToOpen.map(folder => folder.folderUri.toString()).join(', ')}`);
++	return nativeHostService.openWindow(foldersToOpen, { chatSessionToOpen });
++}
++
++async function focusEditorWindow(nativeHostService: INativeHostService, notificationService: INotificationService, logService: ILogService): Promise<void> {
++	const windows = await nativeHostService.getWindows({ includeAuxiliaryWindows: false });
++	const target = findEditorWindowToFocus(windows, getWindowId(mainWindow));
++	if (target) {
++		logService.info(`[OpenInVSCode] focusing window ${target.id}`);
++		return nativeHostService.focusWindow({ targetWindowId: target.id });
++	}
++	logService.info(`[OpenInVSCode] no editor window to focus; opening one`);
++	notificationService.warn(localize('openInVSCode.noEditorFolder', "This session has no folder an editor window can open. Open a folder in the editor first."));
++	return nativeHostService.openWindow();
+ }
+ 
+ /**
+
+diff --git a/src/vs/sessions/test/browser/openInVSCodeTarget.test.ts b/src/vs/sessions/test/browser/openInVSCodeTarget.test.ts
+new file mode 100644
+index 00000000..e7af5604
+--- /dev/null
++++ b/src/vs/sessions/test/browser/openInVSCodeTarget.test.ts
+@@ -0,0 +1,29 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import assert from 'assert';
++import { IOpenedMainWindow } from '../../../platform/window/common/window.js';
++import { findEditorWindowToFocus } from '../../browser/openInVSCodeTarget.js';
++
++suite('Open in Editor target window', () => {
++
++	function window(id: number): IOpenedMainWindow {
++		return { id, title: `window ${id}`, dirty: false };
++	}
++
++	test('activates an existing editor window when the session has nothing to open', () => {
++		// A session whose workspace only exists in the Agents window (a GitHub
++		// repository, for instance) must not leave an empty Editor window behind.
++		assert.strictEqual(findEditorWindowToFocus([window(1)], 9)?.id, 1);
++	});
++
++	test('never picks the window that asked for the editor', () => {
++		assert.strictEqual(findEditorWindowToFocus([window(7)], 7), undefined);
++	});
++
++	test('reports nothing to focus when no editor window is open', () => {
++		assert.strictEqual(findEditorWindowToFocus([], 9), undefined);
++	});
++});
+diff --git a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
+index d3ec7dec..427fb48b 100644
+--- a/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
++++ b/src/vs/workbench/test/browser/componentFixtures/fixtureUtils.ts
+@@ -732,6 +732,7 @@ export function createEditorServices(disposables: DisposableStore, options?: Cre
+ 		getDefaultAccountAuthenticationProvider: () => ({ id: 'test', name: 'Test', scopes: [], enterprise: false }),
+ 		resolveGitHubUrl: (path: string) => `https://github.com/${path}`,
+ 		setDefaultAccountProvider: () => { },
++		markDefaultAccountProviderUnavailable: () => { },
+ 		refresh: async () => null,
+ 		signIn: async () => null,
+ 		signOut: async () => { },

@@ -1,0 +1,93 @@
+diff --git a/src/vs/platform/agentHost/node/wslRemoteAgentHostService.ts b/src/vs/platform/agentHost/node/wslRemoteAgentHostService.ts
+index a3ed95fe..553f411f 100644
+--- a/src/vs/platform/agentHost/node/wslRemoteAgentHostService.ts
++++ b/src/vs/platform/agentHost/node/wslRemoteAgentHostService.ts
+@@ -46,8 +46,17 @@ const LOG_PREFIX = '[WSLRemoteAgentHost]';
+  */
+ const AGENT_HOST_INITIAL_OUTPUT_TIMEOUT_MS = 3 * 60_000;
+ 
+-/** Max time `code agent host` may be silent after bootstrap output has started. */
+-const AGENT_HOST_OUTPUT_IDLE_TIMEOUT_MS = 60_000;
++/**
++ * Max time `code agent host` may be silent after bootstrap output has started.
++ *
++ * This used to be 60 s on the assumption that bootstrap downloads report progress.
++ * They do not: the CLI logs download progress to its own supervisor log file and
++ * prints nothing on stdout, so the first connect inside a slow or restricted network
++ * (the server tarball is ~150 MB from the Microsoft CDN) went quiet for 79 s and the
++ * host gave up while the download was still running — the server came up seconds
++ * later, unused. The overall ceiling below still bounds a genuinely stuck bootstrap.
++ */
++const AGENT_HOST_OUTPUT_IDLE_TIMEOUT_MS = 5 * 60_000;
+ 
+ /** Absolute upper bound for bootstrap, including CLI and server downloads. */
+ const AGENT_HOST_READY_OVERALL_TIMEOUT_MS = 10 * 60_000;
+@@ -304,6 +313,17 @@ export class WSLRemoteAgentHostMainService extends Disposable implements IWSLRem
+ 		const rejectForTimeout = (message: string) => {
+ 			rejectReady(new Error(`${LOG_PREFIX} ${message}\nOutput: ${outputLines.join('\n')}`));
+ 		};
++		/**
++		 * The CLI prints one `Downloading server <commit>` line and then nothing until
++		 * the tarball is in place, so a timeout during a download needs a different
++		 * explanation — and a different remedy — than a timeout after the host started.
++		 */
++		const describeSilentDownload = () => {
++			if (!outputLines.some(line => /downloading/i.test(line))) {
++				return '';
++			}
++			return `\nHint: the agent host was still downloading its server. Download progress goes to the supervisor log named above inside '${distro}', never to stdout, so this silence is expected on a slow or restricted network; the download continues after this timeout and the next attempt reuses it. To bypass the download, set "chat.wslRemoteAgentHostCommand" to a command that starts an agent host and prints its ws:// URL.`;
++		};
+ 		const armOutputIdleTimeout = () => {
+ 			if (readySettled) {
+ 				return;
+@@ -312,7 +332,7 @@ export class WSLRemoteAgentHostMainService extends Disposable implements IWSLRem
+ 				clearTimeout(outputIdleTimeoutHandle);
+ 			}
+ 			outputIdleTimeoutHandle = setTimeout(() => {
+-				rejectForTimeout(`Timed out waiting for agent host in '${distro}' to print its WebSocket URL: exceeded the ${AGENT_HOST_OUTPUT_IDLE_TIMEOUT_MS}ms output-idle budget after output started.`);
++				rejectForTimeout(`Timed out waiting for agent host in '${distro}' to print its WebSocket URL: exceeded the ${AGENT_HOST_OUTPUT_IDLE_TIMEOUT_MS}ms output-idle budget after output started.${describeSilentDownload()}`);
+ 			}, AGENT_HOST_OUTPUT_IDLE_TIMEOUT_MS);
+ 		};
+ 
+diff --git a/src/vs/platform/agentHost/test/node/wslRemoteAgentHostService.test.ts b/src/vs/platform/agentHost/test/node/wslRemoteAgentHostService.test.ts
+index 9db26d30..c00e3055 100644
+--- a/src/vs/platform/agentHost/test/node/wslRemoteAgentHostService.test.ts
++++ b/src/vs/platform/agentHost/test/node/wslRemoteAgentHostService.test.ts
+@@ -412,7 +412,7 @@ suite('WSL Remote Agent Host Service', () => {
+ 		);
+ 	});
+ 
+-	test('accepts initial bootstrap output after the output-idle budget', async () => {
++	test('accepts a bootstrap that stays silent through a slow server download', async () => {
+ 		return runWithFakedTimers({ useFakeTimers: true, maxTaskCount: 10_000 }, async () => {
+ 			const service = disposables.add(createService());
+ 			const connect = service.connect({ distro: 'Ubuntu', name: 'Ubuntu' });
+@@ -420,7 +420,10 @@ suite('WSL Remote Agent Host Service', () => {
+ 			await Promise.resolve();
+ 
+ 			const child = service.children[0];
+-			await timeout(60_001);
++			// The CLI prints `Downloading server <commit>` and then nothing at all until
++			// the tarball is unpacked; on a slow link that silence outlasts a minute.
++			child.emitStdout('Downloading server 661626d0e72f97806550790a98fb87116c9db825\n');
++			await timeout(200_000);
+ 			child.emitStdout('ws://127.0.0.1:3000?tkn=token\n');
+ 
+ 			const result = await connect;
+@@ -460,11 +463,14 @@ suite('WSL Remote Agent Host Service', () => {
+ 			await Promise.resolve();
+ 
+ 			service.children[0].emitStdout('Downloading server 50%\n');
+-			await timeout(60_001);
++			await timeout(300_001);
+ 			const result = await rejected;
+ 
+ 			assert.ok(result instanceof Error);
+-			assert.match(result.message, /60000ms output-idle budget after output started/);
++			assert.match(result.message, /300000ms output-idle budget after output started/);
++			// A quiet download needs a hint that says so, not a generic timeout.
++			assert.match(result.message, /Hint: the agent host was still downloading its server/);
++			assert.doesNotMatch(result.message, /Downloading server 50%\nHint/, 'the hint goes after the budget text, not inside the output');
+ 		});
+ 	});
+ 
